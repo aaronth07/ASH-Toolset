@@ -1293,6 +1293,12 @@ def main():
                                                 # 2026-12-18: Explain MHR's SOFA-only limits at the resolution selector.
                                                 with dpg.tooltip("fde_brir_spat_res"):
                                                     dpg.add_text("MHR is SOFA-only: BRIR processing uses High resolution and WAV exports are disabled.")
+                                       with dpg.tab(label="Equalizer APO", tag="brir_export_eapo_tab"):
+                                            dpg.add_checkbox(label="Export binaural WAV and configuration", tag="fde_eapo_export",
+                                                             default_value=loaded_values["fde_eapo_export"], callback=cb.update_brir_param)
+                                            dpg.add_combo(list(CN.EAPO_LAYOUTS), label="Input layout", width=300, tag="fde_eapo_layout",
+                                                          default_value=loaded_values["fde_eapo_layout"], callback=cb.update_eapo_layout)
+                                            dpg.add_text("", tag="fde_eapo_order", wrap=460)
                                            
                     
                     #right most section

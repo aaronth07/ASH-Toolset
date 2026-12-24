@@ -1233,6 +1233,55 @@ BIT_DEPTH_DICT = {'24 bit': 'PCM_24', '32 bit': 'PCM_32'}  #{'24 bit': 'PCM_24',
 HRTF_SYM_LIST = ['Disabled', 'Mirror Left Side', 'Mirror Right Side']
 RESAMPLE_MODE_LIST = ['Performance', 'Quality']
 
+# BRIR grid convention: azimuth positive left, elevation positive up.
+EAPO_SPEAKERS = {
+    "L": (30, 0), "R": (-30, 0), "C": (0, 0), "LFE": (-45, -30),
+    "Ls": (110, 0), "Rs": (-110, 0), "Lw": (60, 0), "Rw": (-60, 0),
+    "Lss": (90, 0), "Rss": (-90, 0), "Lrs": (135, 0), "Rrs": (-135, 0),
+    "Ltf": (45, 45), "Rtf": (-45, 45), "Ltm": (90, 45), "Rtm": (-90, 45),
+    "Ltr": (135, 45), "Rtr": (-135, 45), "HL": (30, 30), "HR": (-30, 30),
+    "HLs": (110, 30), "HRs": (-110, 30), "HC": (0, 30), "T": (0, 90),
+    "BC": (180, 0), "LFE1": (45, -30), "LFE2": (-45, -30),
+    "TFC": (0, 45), "TBC": (180, 45), "BFC": (0, -30), "BFL": (45, -30), "BFR": (-45, -30),
+}
+EAPO_LAYOUTS = {
+    "Mono": "C",
+    "Stereo": "L R",
+    "3.0": "L R C",
+    "Quad": "L R Lrs Rrs",
+    "5.0": "L R C Ls Rs",
+    "5.1": "L R C LFE Ls Rs",
+    "7.0": "L R C Lss Rss Lrs Rrs",
+    "7.1 (Windows)": "L R C LFE Lrs Rrs Lss Rss",
+    "5.1.2": "L R C LFE Ls Rs Ltm Rtm",
+    "5.0.4": "L R C Ls Rs Ltf Rtf Ltr Rtr",
+    "7.0.2": "L R C Lss Rss Lrs Rrs Ltm Rtm",
+    "9.0": "L R C Lw Rw Lss Rss Lrs Rrs",
+    "5.1.4": "L R C LFE Ls Rs Ltf Rtf Ltr Rtr",
+    "7.1.2": "L R C LFE Lss Rss Lrs Rrs Ltm Rtm",
+    "7.0.4": "L R C Lss Rss Lrs Rrs Ltf Rtf Ltr Rtr",
+    "7.1.4": "L R C LFE Lss Rss Lrs Rrs Ltf Rtf Ltr Rtr",
+    "7.0.6": "L R C Lss Rss Lrs Rrs Ltf Rtf Ltm Rtm Ltr Rtr",
+    "9.0.4": "L R C Lw Rw Lss Rss Lrs Rrs Ltf Rtf Ltr Rtr",
+    "7.1.6": "L R C LFE Lss Rss Lrs Rrs Ltf Rtf Ltm Rtm Ltr Rtr",
+    "9.1.4": "L R C LFE Lw Rw Lss Rss Lrs Rrs Ltf Rtf Ltr Rtr",
+    "9.0.6": "L R C Lw Rw Lss Rss Lrs Rrs Ltf Rtf Ltm Rtm Ltr Rtr",
+    "9.1.6": "L R C LFE Lw Rw Lss Rss Lrs Rrs Ltf Rtf Ltm Rtm Ltr Rtr",
+    "Auro 9.0": "L R C Ls Rs HL HR HLs HRs",
+    "Auro 9.1": "L R C LFE Ls Rs HL HR HLs HRs",
+    "Auro 11.1": "L R C LFE Ls Rs HL HR HC T HLs HRs",
+    "Auro 13.1": "L R C LFE Lss Rss Lrs Rrs HL HR HC T HLs HRs",
+    "NHK 22.2": "Lw Rw C LFE1 Lrs Rrs L R BC LFE2 Lss Rss Ltf Rtf TFC T Ltr Rtr Ltm Rtm TBC BFC BFL BFR",
+}
+# Each ring starts in front and proceeds counterclockwise.
+EAPO_ARRAY_32 = "32 ch (16 horizontal, 8 upper, 8 lower)"
+EAPO_RINGS = {
+    f"{ring}{i+1}": (i * 360 / count, elevation)
+    for ring, count, elevation in (("M", 16, 0), ("U", 8, 45), ("B", 8, -45)) for i in range(count)
+}
+EAPO_LAYOUTS[EAPO_ARRAY_32] = " ".join(EAPO_RINGS)
+EAPO_SPEAKERS.update(EAPO_RINGS)
+
 #AIR and BRIR reverberation processing
 LIMIT_REBERB_DIRS=True
 MIN_REVERB_DIRS=1
@@ -1465,6 +1514,8 @@ DEFAULTS = {
     "fde_sofa_brir_toggle": False,
     "fde_hesuvi_brir_toggle": False,
     "fde_multi_chan_brir_toggle": False,
+    "fde_eapo_export": False,
+    "fde_eapo_layout": "9.1.6",
   
     #default lists - used for listboxes
     "hrtf_list_favs": HRTF_BASE_LIST_FAV,

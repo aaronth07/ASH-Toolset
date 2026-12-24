@@ -1234,6 +1234,18 @@ def fde_select_spatial_resolution(sender, app_data):
 
 
 
+def update_eapo_layout(sender=None):
+    layout = dpg.get_value("fde_eapo_layout")
+    order = CN.EAPO_LAYOUTS[layout]
+    if layout == CN.EAPO_ARRAY_32:
+        text = "1-16 horizontal, 17-24 upper, 25-32 lower. Each ring starts in front and runs counterclockwise."
+    else:
+        text = f"{len(order.split())} inputs: {order}"
+    dpg.set_value("fde_eapo_order", text)
+    if sender:
+        update_brir_param()
+
+
 def fde_update_spatial_resolution_controls():
     """ 
     GUI function to process updates in export config section.
@@ -1254,7 +1266,10 @@ def fde_update_spatial_resolution_controls():
         "fde_ts_brir_toggle",
         "fde_hesuvi_brir_toggle",
         "fde_multi_chan_brir_toggle",
+        "fde_eapo_export",
     )
+    dpg.configure_item("fde_eapo_layout", enabled=spat_res_int != CN.SPATIAL_RES_MHR_INDEX)
+    update_eapo_layout()
     if spat_res_int == CN.SPATIAL_RES_MHR_INDEX:
         for item in wav_export_items:
             dpg.set_value(item, False)
@@ -2555,6 +2570,7 @@ def fde_process_brirs(sender=None, app_data=None, user_data=None):
     # 2026-12-18: Process MHR with High, reserving index 3 for the SOFA layout.
     selected_spatial_res = CN.SPATIAL_RES_LIST.index(spat_res)
     is_mhr = selected_spatial_res == CN.SPATIAL_RES_MHR_INDEX
+    layout = dpg.get_value("fde_eapo_layout") if dpg.get_value("fde_eapo_export") and not is_mhr else None
     if is_mhr and not sofa_export:
         hf.log_with_timestamp("MHR requires SOFA export; no BRIR was generated.", logz, log_type=2)
         dpg.configure_item('fde_brir_tag', user_data=False)
@@ -2607,14 +2623,15 @@ def fde_process_brirs(sender=None, app_data=None, user_data=None):
    
     if brir_gen.size != 0 and status == 0:
     
-        brir_export.export_brir(brir_arr=brir_gen, brir_name=brir_name, primary_path=output_path, hesuvi_path=hesuvi_path, gui_logger=logz, spatial_res=spat_res_int,
+        result = brir_export.export_brir(brir_arr=brir_gen, brir_name=brir_name, primary_path=output_path, hesuvi_path=hesuvi_path, gui_logger=logz, spatial_res=spat_res_int,
                              brir_dir_export=brir_directional_export, brir_ts_export=brir_ts_export, hesuvi_export=hesuvi_export, resample_mode=resample_mode,
                                sofa_export=sofa_export, multichan_export=multichan_export, brir_meta_dict=brir_dict_params, sofa_conv=sofa_conv,
-                               sofa_spatial_res=sofa_spatial_res)
+                               sofa_spatial_res=sofa_spatial_res, eapo_layout=layout)
         
-        #set progress to 100 as export is complete (assume E-APO export time is negligible)
-        progress = 100/100
-        hf.update_gui_progress(report_progress=2, progress=progress, message='Processed')
+        if layout and result is None:
+            hf.update_gui_progress(report_progress=2, progress=0, message="Export failed. Refer to log")
+        else:
+            hf.update_gui_progress(report_progress=2, progress=1, message="Processed")
     elif status == 1:
         progress = 0/100
         hf.update_gui_progress(report_progress=2, progress=progress, message='Failed to generate dataset. Refer to log')
@@ -2879,7 +2896,7 @@ def fde_reset_brir_progress():
     process_brirs_running = dpg.get_item_user_data("fde_brir_tag")
 
     if process_brirs_running is False:
-        already_exported, _ = check_brir_dataset_exported()
+        already_exported = not dpg.get_value("fde_eapo_export") and check_brir_dataset_exported()[0]
 
         if already_exported:
             # leave progress at 100% to indicate completed export

@@ -27,7 +27,7 @@ st = time.time()
 
 
 def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_export=True, brir_ts_export=True, hesuvi_export=True, gui_logger=None, multichan_export=False, resample_mode=CN.RESAMPLE_MODE_LIST[0],
-                 spatial_res=1, sofa_export=False, reduce_dataset=False, brir_meta_dict={}, sofa_conv=None, use_stored_brirs=False, brir_dict_list=[], sofa_spatial_res=None):
+                 spatial_res=1, sofa_export=False, reduce_dataset=False, brir_meta_dict={}, sofa_conv=None, use_stored_brirs=False, brir_dict_list=[], sofa_spatial_res=None, eapo_layout=None):
     """
     Function to export a customised BRIR to WAV files
     :param brir_arr: numpy array, containing set of BRIRs. 4d array. d1 = elevations, d2 = azimuths, d3 = channels, d4 = samples
@@ -108,6 +108,13 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
         else:
             raise ValueError('Invalid spatial resolution')
         
+        if eapo_layout:
+            name = hf.sanitize_filename(brir_name)[:96].strip(" .") or "BRIR"
+            folder = Path(primary_path) / CN.PROJECT_FOLDER_CONFIGS / name
+            config = export_eapo(brir_arr, eapo_layout, folder, spatial_res, reduction_gain / max_amp,
+                                 samp_freq, resample_mode)
+            hf.log_with_timestamp(f"Equalizer APO configuration saved to {config}", gui_logger)
+
         #
         ## write set of directional WAVs
         #
@@ -513,6 +520,9 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
         log_string = 'Failed to export BRIRs'
         hf.log_with_timestamp(log_string=log_string, gui_logger=gui_logger, log_type = 2, exception=ex)#log error
             
+        if eapo_layout:
+            return None
+
     # get the end time
     et = time.time()
 
@@ -524,6 +534,58 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
         
     return brir_data#return dict list even if empty
         
+
+def export_eapo(brirs, layout, directory, spatial_res, gain, rate, resample_mode):
+    """Write interleaved left/right BRIR pairs and their Equalizer APO routing."""
+    speakers = CN.EAPO_LAYOUTS[layout].split()
+    count = len(speakers)
+    width = max(2, count)
+    # Only select directions processed at this resolution. Round both sides symmetrically.
+    mask = generate_direction_matrix(spatial_res, variant=1)[:, :, 0, 0]
+    elevations, azimuths = np.nonzero(mask)
+    el = CN.SPATIAL_RES_ELEV_MIN_IN[spatial_res] + elevations * CN.SPATIAL_RES_ELEV_NEAREST_IN[spatial_res]
+    az = azimuths * CN.SPATIAL_RES_AZIM_NEAREST_IN[spatial_res]
+    pairs, mapping = [], ["# Input, speaker, azimuth (positive left), elevation"]
+    for i, speaker in enumerate(speakers, 1):
+        a, e = CN.EAPO_SPEAKERS[speaker]
+        a = (a + 180) % 360 - 180
+        j = np.argmin((az - abs(a)) ** 2 + (el - e) ** 2)
+        sign = -1 if a < 0 else 1
+        pairs.append(brirs[elevations[j], sign * azimuths[j]])
+        mapping.append(f"# {i} {speaker} {sign * az[j]} {el[j]}")
+
+    bank = np.concatenate(pairs).T * gain
+    bank = hf.resample_signal(bank, new_rate=rate, mode=resample_mode)
+    if not np.isfinite(bank).all() or not np.all(np.any(bank, axis=0)):
+        raise ValueError("Invalid or silent binaural filter")
+
+    names = [f"ASH{i}{ear}" for i in range(1, count + 1) for ear in "LR"]
+    lines = mapping + [
+        "Stage: post-mix",
+        f"If: inputChannelCount >= {count} && outputChannelCount >= {width} && sampleRate == {rate}",
+        "Copy: " + " ".join(f"{name}={i // 2 + 1}" for i, name in enumerate(names)),
+        "Channel: " + " ".join(names),
+        f"Preamp: {-10 * np.log10(count):.6f} dB",
+        "Convolution: BRIR.wav",
+        "Copy: 1=" + "+".join(names[::2]) + " 2=" + "+".join(names[1::2])
+        + "".join(f" {i}=0" for i in range(3, count + 1)),
+    ]
+    # A narrower layout can occupy the first slots of a wider endpoint.
+    for i in range(width + 1, 33):
+        lines.extend([f"If: outputChannelCount >= {i}", f"Copy: {i}=0", "EndIf:"])
+    lines.extend(["Channel: all", "EndIf:"])
+
+    folder = directory / layout
+    version = 1
+    while folder.exists():
+        version += 1
+        folder = directory / f"{layout}_{version}"
+    folder.mkdir(parents=True)
+    hf.write2wav(folder / "BRIR.wav", bank, samplerate=rate, bit_depth="FLOAT")
+    config = folder / "Binaural.txt"
+    config.write_text("\n".join(lines) + "\n", encoding="ascii")
+    return config
+
 
 def ensure_dir(path):
     Path(path).parent.mkdir(exist_ok=True, parents=True)
