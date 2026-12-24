@@ -1296,8 +1296,15 @@ def main():
                                        with dpg.tab(label="Equalizer APO", tag="brir_export_eapo_tab"):
                                             dpg.add_checkbox(label="Export binaural WAV and configuration", tag="fde_eapo_export",
                                                              default_value=loaded_values["fde_eapo_export"], callback=cb.update_brir_param)
-                                            dpg.add_combo(list(CN.EAPO_LAYOUTS), label="Input layout", width=300, tag="fde_eapo_layout",
+                                            dpg.add_combo([*CN.EAPO_LAYOUTS, CN.EAPO_CUSTOM], label="Input layout", width=300, tag="fde_eapo_layout",
                                                           default_value=loaded_values["fde_eapo_layout"], callback=cb.update_eapo_layout)
+                                            with dpg.group(horizontal=True, tag="fde_eapo_custom", show=False):
+                                                dpg.add_button(label="Browse...", callback=lambda: dpg.show_item("fde_eapo_file"))
+                                                dpg.add_input_text(tag="fde_eapo_csv", width=-1, default_value=loaded_values["fde_eapo_csv"],
+                                                                   callback=cb.update_brir_param)
+                                            with dpg.file_dialog(show=False, tag="fde_eapo_file", label="Speaker layout",
+                                                                 width=680, height=420, callback=cb.select_eapo_csv):
+                                                dpg.add_file_extension(".csv")
                                             dpg.add_text("", tag="fde_eapo_order", wrap=460)
                                            
                     

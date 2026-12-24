@@ -7,6 +7,7 @@ Created on Fri Aug 18 23:20:14 2023
 
 
 # import packages
+import csv
 import numpy as np
 from os.path import join as pjoin
 from pathlib import Path
@@ -112,7 +113,7 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
             name = hf.sanitize_filename(brir_name)[:96].strip(" .") or "BRIR"
             folder = Path(primary_path) / CN.PROJECT_FOLDER_CONFIGS / name
             config = export_eapo(brir_arr, eapo_layout, folder, spatial_res, reduction_gain / max_amp,
-                                 samp_freq, resample_mode)
+                                 samp_freq, resample_mode, brir_meta_dict.get("layout_csv"))
             hf.log_with_timestamp(f"Equalizer APO configuration saved to {config}", gui_logger)
 
         #
@@ -535,9 +536,28 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
     return brir_data#return dict list even if empty
         
 
-def export_eapo(brirs, layout, directory, spatial_res, gain, rate, resample_mode):
+def read_eapo_csv(path):
+    speakers = {}
+    with open(path, encoding="utf-8-sig", newline="") as stream:
+        rows = csv.reader(stream, skipinitialspace=True)
+        if next(rows, None) != ["azimuth", "elevation"]:
+            raise ValueError("Expected CSV header azimuth,elevation")
+        for i, row in enumerate(rows, 1):
+            az, el = map(float, row)
+            if i > 32 or not (-180 <= az <= 180 and -90 <= el <= 90):
+                raise ValueError(f"Invalid speaker on CSV line {i + 1}")
+            speakers[f"Ch{i}"] = (-az, el)
+    if not speakers:
+        raise ValueError("Empty speaker layout")
+    return speakers
+
+
+def export_eapo(brirs, layout, directory, spatial_res, gain, rate, resample_mode, layout_csv=None):
     """Write interleaved left/right BRIR pairs and their Equalizer APO routing."""
-    speakers = CN.EAPO_LAYOUTS[layout].split()
+    if layout == CN.EAPO_CUSTOM:
+        speakers = read_eapo_csv(layout_csv)
+    else:
+        speakers = {name: CN.EAPO_SPEAKERS[name] for name in CN.EAPO_LAYOUTS[layout].split()}
     count = len(speakers)
     width = max(2, count)
     # Only select directions processed at this resolution. Round both sides symmetrically.
@@ -546,8 +566,7 @@ def export_eapo(brirs, layout, directory, spatial_res, gain, rate, resample_mode
     el = CN.SPATIAL_RES_ELEV_MIN_IN[spatial_res] + elevations * CN.SPATIAL_RES_ELEV_NEAREST_IN[spatial_res]
     az = azimuths * CN.SPATIAL_RES_AZIM_NEAREST_IN[spatial_res]
     pairs, mapping = [], ["# Input, speaker, azimuth (positive left), elevation"]
-    for i, speaker in enumerate(speakers, 1):
-        a, e = CN.EAPO_SPEAKERS[speaker]
+    for i, (speaker, (a, e)) in enumerate(speakers.items(), 1):
         a = (a + 180) % 360 - 180
         j = np.argmin((az - abs(a)) ** 2 + (el - e) ** 2)
         sign = -1 if a < 0 else 1

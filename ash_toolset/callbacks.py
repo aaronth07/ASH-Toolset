@@ -401,7 +401,8 @@ def save_settings(update_hpcf_pars=False, update_brir_pars=False, preset_name=No
 
             # Only save if GUI item exists
             if dpg.does_item_exist(key):
-                config['DEFAULT'][key] = str(dpg.get_value(key))
+                value = str(dpg.get_value(key))
+                config['DEFAULT'][key] = value.replace("%", "%%") if key == "fde_eapo_csv" else value
 
         except Exception as e:
             logging.warning(f"Failed to save key '{key}': {e}")
@@ -1234,12 +1235,21 @@ def fde_select_spatial_resolution(sender, app_data):
 
 
 
+def select_eapo_csv(sender, app_data):
+    dpg.set_value("fde_eapo_csv", app_data["file_path_name"])
+    update_brir_param()
+
+
 def update_eapo_layout(sender=None):
     layout = dpg.get_value("fde_eapo_layout")
-    order = CN.EAPO_LAYOUTS[layout]
-    if layout == CN.EAPO_ARRAY_32:
+    custom = layout == CN.EAPO_CUSTOM
+    dpg.configure_item("fde_eapo_custom", show=custom)
+    if custom:
+        text = "CSV header: azimuth,elevation. Positive angles point right and up."
+    elif layout == CN.EAPO_ARRAY_32:
         text = "1-16 horizontal, 17-24 upper, 25-32 lower. Each ring starts in front and runs counterclockwise."
     else:
+        order = CN.EAPO_LAYOUTS[layout]
         text = f"{len(order.split())} inputs: {order}"
     dpg.set_value("fde_eapo_order", text)
     if sender:
@@ -2600,7 +2610,9 @@ def fde_process_brirs(sender=None, app_data=None, user_data=None):
         
     #grab parameters
     brir_dict_params=get_brir_dict()
-    
+    if layout == CN.EAPO_CUSTOM:
+        brir_dict_params["layout_csv"] = dpg.get_value("fde_eapo_csv")
+
     #calculate name
 
     #20250622: fix name related bug

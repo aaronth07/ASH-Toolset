@@ -1274,6 +1274,7 @@ EAPO_LAYOUTS = {
     "NHK 22.2": "Lw Rw C LFE1 Lrs Rrs L R BC LFE2 Lss Rss Ltf Rtf TFC T Ltr Rtr Ltm Rtm TBC BFC BFL BFR",
 }
 # Each ring starts in front and proceeds counterclockwise.
+EAPO_CUSTOM = "Custom CSV"
 EAPO_ARRAY_32 = "32 ch (16 horizontal, 8 upper, 8 lower)"
 EAPO_RINGS = {
     f"{ring}{i+1}": (i * 360 / count, elevation)
@@ -1516,6 +1517,7 @@ DEFAULTS = {
     "fde_multi_chan_brir_toggle": False,
     "fde_eapo_export": False,
     "fde_eapo_layout": "9.1.6",
+    "fde_eapo_csv": "",
   
     #default lists - used for listboxes
     "hrtf_list_favs": HRTF_BASE_LIST_FAV,
