@@ -1293,6 +1293,30 @@ def main():
                                                 # 2026-12-18: Explain MHR's SOFA-only limits at the resolution selector.
                                                 with dpg.tooltip("fde_brir_spat_res"):
                                                     dpg.add_text("MHR is SOFA-only: BRIR processing uses High resolution and WAV exports are disabled.")
+                                       with dpg.tab(label="Equalizer APO", parent="brir_export_tab_bar", tag="brir_export_eapo_tab"):
+                                            dpg.add_checkbox(label="Export binaural filters and configuration",
+                                                             default_value=loaded_values["fde_eapo_multichannel_toggle"],
+                                                             tag="fde_eapo_multichannel_toggle", callback=cb.update_brir_param)
+                                            with dpg.group(horizontal=True):
+                                                dpg.add_text("Input channels")
+                                                dpg.add_input_int(default_value=loaded_values["fde_eapo_multichannel_count"],
+                                                                  min_value=1, max_value=32, min_clamped=True, max_clamped=True,
+                                                                  width=110, tag="fde_eapo_multichannel_count", callback=cb.update_brir_param)
+                                                dpg.add_text("Resampling")
+                                                dpg.add_combo(CN.RESAMPLE_MODE_LIST, default_value=loaded_values["export_resample_mode"],
+                                                              width=120, tag="export_resample_mode", callback=cb.update_brir_param)
+                                            with dpg.group(horizontal=True):
+                                                dpg.add_button(label="Layout CSV...", tag="fde_eapo_browse",
+                                                               callback=lambda: dpg.show_item("fde_eapo_file_dialog"))
+                                                with dpg.tooltip("fde_eapo_browse"):
+                                                    dpg.add_text("Use azimuth,elevation in input order. Positive angles point right and up.")
+                                                dpg.add_input_text(default_value=loaded_values["fde_eapo_multichannel_csv"], width=-1,
+                                                                   tag="fde_eapo_multichannel_csv", hint="Use default speaker layout",
+                                                                   callback=cb.update_brir_param)
+                                            with dpg.file_dialog(show=False, tag="fde_eapo_file_dialog", label="Select speaker layout",
+                                                                 width=680, height=420, callback=cb.select_eapo_layout):
+                                                dpg.add_file_extension(".csv")
+                                            dpg.add_text("Select 1 to 32 inputs and match the sample rate to the playback device.")
                                            
                     
                     #right most section

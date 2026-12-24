@@ -52,27 +52,6 @@ Tested on Windows 10 and Windows 11 with Equalizer APO 1.4 and Voicemeeter 1.1.1
 
 All required dependencies are defined in `requirements.txt`.
 
-Required libraries:
-
-    dearpygui==2.1.0
-    dearpygui_ext==2.0.0
-    dearpygui_extend==0.1.5
-    h5py==3.11.0
-    librosa==0.10.2.post1
-    mat73==0.63
-    matplotlib==3.7.0
-    noisereduce==3.0.2
-    numpy==2.3.4
-    pandas==2.2.3
-    platformdirs==4.5.0
-    rapidfuzz==3.9.3
-    pyfar==0.6.5
-    Requests==2.32.5
-    scipy>=1.15.0
-    sofar==1.1.3
-    SOFASonix==1.0.7
-    sounddevice==0.5.3
-    
 Data files:
 
 Various HRIR, BRIR and filter datasets are required in the data folder for the app to run. 
@@ -251,6 +230,7 @@ Simulation Export tab:
 	- HeSuVi WAV BRIRs: 14 channels, 24/32 bit, 44.1/48 kHz. Directions configurable in HeSuVi tab.
 	- 16 Channel WAV BRIRs: FFMPEG-compatible, 16 channels, configurable in HeSuVi tab.
 	- SOFA File: BRIR dataset in SOFA format. Convention selectable in Additional Settings.
+	- [Equalizer APO binaural export](docs/multichannel.md) supports 1 to 32 input channels with a default speaker layout or a custom CSV file. Select it in the Equalizer APO tab under Binaural Simulation Export.
 18. (Export Tab Only) Click the export button to export the binaural dataset to the output folder.
 
 

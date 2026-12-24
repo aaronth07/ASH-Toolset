@@ -1465,6 +1465,9 @@ DEFAULTS = {
     "fde_sofa_brir_toggle": False,
     "fde_hesuvi_brir_toggle": False,
     "fde_multi_chan_brir_toggle": False,
+    "fde_eapo_multichannel_toggle": False,
+    "fde_eapo_multichannel_count": 16,
+    "fde_eapo_multichannel_csv": "",
   
     #default lists - used for listboxes
     "hrtf_list_favs": HRTF_BASE_LIST_FAV,

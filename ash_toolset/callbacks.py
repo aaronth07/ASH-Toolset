@@ -401,7 +401,10 @@ def save_settings(update_hpcf_pars=False, update_brir_pars=False, preset_name=No
 
             # Only save if GUI item exists
             if dpg.does_item_exist(key):
-                config['DEFAULT'][key] = str(dpg.get_value(key))
+                value = str(dpg.get_value(key))
+                if key == "fde_eapo_multichannel_csv":
+                    value = value.replace("%", "%%")
+                config['DEFAULT'][key] = value
 
         except Exception as e:
             logging.warning(f"Failed to save key '{key}': {e}")
@@ -1254,7 +1257,11 @@ def fde_update_spatial_resolution_controls():
         "fde_ts_brir_toggle",
         "fde_hesuvi_brir_toggle",
         "fde_multi_chan_brir_toggle",
+        "fde_eapo_multichannel_toggle",
     )
+    eapo_layout_items = ("fde_eapo_browse", "fde_eapo_multichannel_count", "fde_eapo_multichannel_csv", "export_resample_mode")
+    for item in eapo_layout_items:
+        dpg.configure_item(item, enabled=spat_res_int != CN.SPATIAL_RES_MHR_INDEX)
     if spat_res_int == CN.SPATIAL_RES_MHR_INDEX:
         for item in wav_export_items:
             dpg.set_value(item, False)
@@ -2509,6 +2516,11 @@ def sync_wav_bit_depth(sender, app_data):
 #    
 #  
     
+def select_eapo_layout(sender, app_data):
+    dpg.set_value("fde_eapo_multichannel_csv", app_data["file_path_name"])
+    update_brir_param()
+
+
 def fde_start_process_brirs(sender, app_data, user_data):
     """ 
     GUI function to start or stop head tracking thread
@@ -2541,101 +2553,88 @@ def fde_start_process_brirs(sender, app_data, user_data):
         dpg.configure_item('fde_progress_bar_brir',user_data=stop_thread_flag)
 
 def fde_process_brirs(sender=None, app_data=None, user_data=None):
-    """ 
-    GUI function to process BRIRs
-    """
-    logz=dpg.get_item_user_data("console_window")#contains logger
-    #grab parameters
-    brir_directional_export = (dpg.get_value("fde_dir_brir_toggle"))
-    brir_ts_export = (dpg.get_value("fde_ts_brir_toggle"))
-    hesuvi_export = (dpg.get_value("fde_hesuvi_brir_toggle"))
-    multichan_export = (dpg.get_value("fde_multi_chan_brir_toggle"))
-    sofa_export = (dpg.get_value("fde_sofa_brir_toggle"))
-    spat_res = dpg.get_value("fde_brir_spat_res")
-    # 2026-12-18: Process MHR with High, reserving index 3 for the SOFA layout.
-    selected_spatial_res = CN.SPATIAL_RES_LIST.index(spat_res)
-    is_mhr = selected_spatial_res == CN.SPATIAL_RES_MHR_INDEX
-    if is_mhr and not sofa_export:
-        hf.log_with_timestamp("MHR requires SOFA export; no BRIR was generated.", logz, log_type=2)
-        dpg.configure_item('fde_brir_tag', user_data=False)
-        dpg.configure_item('fde_brir_tag', label="Process")
-        dpg.configure_item('fde_progress_bar_brir', user_data=False)
+    """Generate and export the selected BRIR formats."""
+    logz = dpg.get_item_user_data("console_window")
+    previous_suppression = None
+    try:
+        brir_directional_export = dpg.get_value("fde_dir_brir_toggle")
+        brir_ts_export = dpg.get_value("fde_ts_brir_toggle")
+        hesuvi_export = dpg.get_value("fde_hesuvi_brir_toggle")
+        multichan_export = dpg.get_value("fde_multi_chan_brir_toggle")
+        eapo_export = dpg.get_value("fde_eapo_multichannel_toggle")
+        sofa_export = dpg.get_value("fde_sofa_brir_toggle")
+        selected_spatial_res = CN.SPATIAL_RES_LIST.index(dpg.get_value("fde_brir_spat_res"))
+        is_mhr = selected_spatial_res == CN.SPATIAL_RES_MHR_INDEX
+        if is_mhr and not sofa_export:
+            raise ValueError("MHR requires SOFA export.")
+        if is_mhr:
+            brir_directional_export = brir_ts_export = hesuvi_export = multichan_export = eapo_export = False
+        channels = dpg.get_value("fde_eapo_multichannel_count")
+        layout_csv = dpg.get_value("fde_eapo_multichannel_csv").strip() or None
+        legacy_export = any((brir_directional_export, brir_ts_export, hesuvi_export, multichan_export, sofa_export))
+        if not legacy_export and not eapo_export:
+            raise ValueError("Select at least one BRIR export format.")
+        if eapo_export:
+            from ash_toolset import multichannel
+            layout = multichannel.read_layout(channels, layout_csv)
+
+        spat_res_int = CN.SPATIAL_RES_HIGH_INDEX if is_mhr else selected_spatial_res
+        output_path = dpg.get_value("selected_folder_base")
+        hesuvi_path = dpg.get_value("output_folder_hesuvi")
+        sofa_conv = dpg.get_value("sofa_exp_convention")
+        resample_mode = CN.RESAMPLE_MODE_LIST[0]
+        eapo_resample_mode = dpg.get_value("export_resample_mode")
+        previous_suppression = dpg.get_value("hrtf_low_freq_suppression")
+        if "anechoic" in dpg.get_value("acoustic_space").lower():
+            dpg.set_value("hrtf_low_freq_suppression", False)
+        brir_dict_params = get_brir_dict()
+        brir_name = calc_brir_set_name(full_name=False)
+        brir_gen, status = brir_generation.generate_integrated_brir(
+            brir_name=brir_name, spatial_res=spat_res_int, report_progress=2,
+            gui_logger=logz, brir_meta_dict=brir_dict_params)
+        dpg.set_value("hrtf_low_freq_suppression", previous_suppression)
+        previous_suppression = None
+
+        def cancelled():
+            return dpg.get_item_user_data("fde_progress_bar_brir")
+
+        if status == 2 or cancelled():
+            raise InterruptedError
+        if status != 0 or brir_gen.size == 0:
+            hf.update_gui_progress(report_progress=2, progress=0.0, message="Failed to generate dataset. Refer to log")
+            return
+
+        if legacy_export:
+            brir_export.export_brir(
+                brir_arr=brir_gen, brir_name=brir_name, primary_path=output_path,
+                hesuvi_path=hesuvi_path, gui_logger=logz, spatial_res=spat_res_int,
+                brir_dir_export=brir_directional_export, brir_ts_export=brir_ts_export,
+                hesuvi_export=hesuvi_export, resample_mode=resample_mode,
+                sofa_export=sofa_export, multichan_export=multichan_export,
+                brir_meta_dict=brir_dict_params, sofa_conv=sofa_conv,
+                sofa_spatial_res=selected_spatial_res)
+        if cancelled():
+            raise InterruptedError
+        if eapo_export:
+            safe_name = hf.sanitize_filename(brir_name)[:96].strip(" .") or "Dataset"
+            directory = Path(output_path) / CN.PROJECT_FOLDER_CONFIGS / "Multichannel" / safe_name / f"{channels}ch"
+            config = multichannel.export_eapo(
+                brir_gen, directory, layout, spat_res_int, brir_dict_params["direct_gain_db"],
+                eapo_resample_mode, brir_dict_params["samp_freq_int"], cancelled=cancelled)
+            hf.log_with_timestamp(f"Exported Equalizer APO configuration to {config}", logz)
+        hf.update_gui_progress(report_progress=2, progress=1.0, message="Processed")
+    except InterruptedError:
+        hf.update_gui_progress(report_progress=2, progress=0.0, message="Cancelled")
+    except Exception as exc:
+        hf.log_with_timestamp(f"Failed to export BRIRs: {exc}", logz, log_type=2, exception=exc)
+        hf.update_gui_progress(report_progress=2, progress=0.0, message="Export failed. Refer to log")
+    finally:
+        if previous_suppression is not None:
+            dpg.set_value("hrtf_low_freq_suppression", previous_suppression)
+        dpg.configure_item("fde_brir_tag", user_data=False, label="Process")
+        dpg.configure_item("fde_progress_bar_brir", user_data=False)
         save_settings(update_brir_pars=True)
-        return
 
-    spat_res_int = CN.SPATIAL_RES_HIGH_INDEX if is_mhr else selected_spatial_res
-    sofa_spatial_res = selected_spatial_res
-    if is_mhr:
-        brir_directional_export = False
-        brir_ts_export = False
-        hesuvi_export = False
-        multichan_export = False
-    output_path = dpg.get_value('selected_folder_base')
-    hesuvi_path = dpg.get_value('output_folder_hesuvi')
-    sofa_conv=dpg.get_value("sofa_exp_convention")
-    resample_mode=CN.RESAMPLE_MODE_LIST[0]
- 
-    #set low freq suppression to false temporarily
-    acoustic_space= dpg.get_value("acoustic_space")
-    hrtf_low_freq_suppression_prev=dpg.get_value('hrtf_low_freq_suppression')
-    substring = "anechoic"
-    if substring.lower() in acoustic_space.lower():
-        dpg.set_value('hrtf_low_freq_suppression',False)
-        
-    #grab parameters
-    brir_dict_params=get_brir_dict()
-    
-    #calculate name
-
-    #20250622: fix name related bug
-    brir_name = calc_brir_set_name(full_name=False)
-    
-
-    """
-    #Run BRIR integration
-    """
-    
-    brir_gen, status = brir_generation.generate_integrated_brir(brir_name=brir_name, spatial_res=spat_res_int, report_progress=2, gui_logger=logz, brir_meta_dict=brir_dict_params)
-    
-    
-    #revert parameter
-    dpg.set_value('hrtf_low_freq_suppression',hrtf_low_freq_suppression_prev)
-    
-    """
-    #Run BRIR export
-    """
-   
-    if brir_gen.size != 0 and status == 0:
-    
-        brir_export.export_brir(brir_arr=brir_gen, brir_name=brir_name, primary_path=output_path, hesuvi_path=hesuvi_path, gui_logger=logz, spatial_res=spat_res_int,
-                             brir_dir_export=brir_directional_export, brir_ts_export=brir_ts_export, hesuvi_export=hesuvi_export, resample_mode=resample_mode,
-                               sofa_export=sofa_export, multichan_export=multichan_export, brir_meta_dict=brir_dict_params, sofa_conv=sofa_conv,
-                               sofa_spatial_res=sofa_spatial_res)
-        
-        #set progress to 100 as export is complete (assume E-APO export time is negligible)
-        progress = 100/100
-        hf.update_gui_progress(report_progress=2, progress=progress, message='Processed')
-    elif status == 1:
-        progress = 0/100
-        hf.update_gui_progress(report_progress=2, progress=progress, message='Failed to generate dataset. Refer to log')
-    elif status == 2:
-        progress = 0/100
-        hf.update_gui_progress(report_progress=2, progress=progress, message='Cancelled')
-        
-
-
-    
-    #also reset thread running flag
-    process_brirs_running = False
-    #update user data
-    dpg.configure_item('fde_brir_tag',user_data=process_brirs_running)
-    dpg.configure_item('fde_brir_tag',label="Process")
-    #set stop thread flag flag
-    stop_thread_flag = False
-    #update user data
-    dpg.configure_item('fde_progress_bar_brir',user_data=stop_thread_flag)
-    save_settings(update_brir_pars=True)
-    
 
 def e_apo_apply_brir_params(sender=None, app_data=None):
     """ 
@@ -2879,7 +2878,10 @@ def fde_reset_brir_progress():
     process_brirs_running = dpg.get_item_user_data("fde_brir_tag")
 
     if process_brirs_running is False:
-        already_exported, _ = check_brir_dataset_exported()
+        # A legacy directional folder cannot establish the selected channel
+        # count, rate or layout of a separate Equalizer APO export.
+        already_exported = (not dpg.get_value("fde_eapo_multichannel_toggle")
+                            and check_brir_dataset_exported()[0])
 
         if already_exported:
             # leave progress at 100% to indicate completed export
