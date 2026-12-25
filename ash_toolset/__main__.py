@@ -1279,7 +1279,7 @@ def main():
                                                     
                                                 dpg.add_checkbox(label="Multichannel WAV BRIRs", default_value = loaded_values["fde_multi_chan_brir_toggle"],  tag='fde_multi_chan_brir_toggle', callback=cb.update_brir_param, show=generic_brir_exp_show)
                                                 with dpg.tooltip("fde_multi_chan_brir_toggle", tag='fde_multi_chan_brir_tooltip', show=generic_brir_exp_show):
-                                                    dpg.add_text("BRIRs in FFMPEG compatible WAV format. 16 channels, or 64 channels for 32 speakers")
+                                                    dpg.add_text("BRIRs in FFMPEG compatible WAV format. 2 channels per speaker, 8 to 32 speakers")
                                                
                                             dpg.add_separator()
                                             with dpg.group(horizontal=True):

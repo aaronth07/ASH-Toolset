@@ -286,9 +286,10 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
                # Split into channel order
                mapping_order = multichan_mapping_clean.split("|")
                # e.g. ['FL', 'FR', 'FC', 'LFE', 'SL', 'SR', 'BL', 'BR']
-               if multichan_mapping == CN.PRESET_16CH_LABELS[-1]:
-                   mapping_order = list(CN.SPEAKERS_32)
-                   SOURCES_DICT += [{"name": name, "direction": CN.SPEAKERS_32[name]} for name in mapping_order]
+               if multichan_mapping in CN.MULTICHANNEL_LAYOUTS:
+                   mapping_order = CN.MULTICHANNEL_LAYOUTS[multichan_mapping]
+                   SOURCES_DICT += [{"name": name, "direction": CN.SPEAKER_DIRECTIONS[name]}
+                                    for name in mapping_order if name in CN.SPEAKER_DIRECTIONS]
                num_channels = len(mapping_order) * 2
                brir_out_16ch = np.zeros((num_channels, out_wav_samples_44))
        

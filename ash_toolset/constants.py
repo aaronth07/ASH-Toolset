@@ -1022,13 +1022,29 @@ PRESET_16CH_LABELS = [
     "FL|FR|FC|SL|SR|LFE|BL|BR - Center-First with Late LFE",
 
     # Non-standard / engine-oriented layout
-    "FL|FR|BL|BR|FC|LFE|SL|SR - 7.1 (Back-before-Center)",
-
-    "32 speakers (12 horizontal, 12 upper, 8 lower)"
+    "FL|FR|BL|BR|FC|LFE|SL|SR - 7.1 (Back-before-Center)"
 ]
-# 32-speaker layout: elevation 0 (M), 30 (U) and -30 (B), azimuth counterclockwise from the front
-SPEAKERS_32 = {f"{ring}{azim:03d}": (elev, azim)
-               for ring, elev, step in (("M", 0, 30), ("U", 30, 30), ("B", -30, 45)) for azim in range(0, 360, step)}
+# Fixed directions (elevation, azimuth counterclockwise from the front) for speakers beyond 7.1.
+# Rings: M (0 degrees), U (30) and B (-30), named by azimuth. All are available at every spatial resolution.
+SPEAKER_DIRECTIONS = {
+    "WL": (0, 60), "WR": (0, 300),
+    "TFL": (30, 45), "TFR": (30, 315), "TSL": (30, 90), "TSR": (30, 270), "TBL": (30, 135), "TBR": (30, 225),
+    **{f"{ring}{azim:03d}": (elev, azim) for ring, elev in (("M", 0), ("U", 30), ("B", -30)) for azim in range(0, 360, 15)}
+}
+MULTICHANNEL_LAYOUTS = {
+    "5.1.2 (8 speakers)": "FL|FR|FC|LFE|SL|SR|TSL|TSR".split("|"),
+    "5.1.4 (10 speakers)": "FL|FR|FC|LFE|SL|SR|TFL|TFR|TBL|TBR".split("|"),
+    "7.1.2 (10 speakers)": "FL|FR|FC|LFE|SL|SR|BL|BR|TSL|TSR".split("|"),
+    "7.1.4 (12 speakers)": "FL|FR|FC|LFE|SL|SR|BL|BR|TFL|TFR|TBL|TBR".split("|"),
+    "7.1.6 (14 speakers)": "FL|FR|FC|LFE|SL|SR|BL|BR|TFL|TFR|TSL|TSR|TBL|TBR".split("|"),
+    "9.1.4 (14 speakers)": "FL|FR|FC|LFE|SL|SR|BL|BR|WL|WR|TFL|TFR|TBL|TBR".split("|"),
+    "9.1.6 (16 speakers)": "FL|FR|FC|LFE|SL|SR|BL|BR|WL|WR|TFL|TFR|TSL|TSR|TBL|TBR".split("|"),
+    "24 speakers (8 horizontal, 8 upper, 8 lower)":
+        [f"{ring}{azim:03d}" for ring in "MUB" for azim in range(0, 360, 45)],
+    "32 speakers (12 horizontal, 12 upper, 8 lower)":
+        [f"{ring}{azim:03d}" for ring, step in (("M", 30), ("U", 30), ("B", 45)) for azim in range(0, 360, step)],
+}
+PRESET_16CH_LABELS += MULTICHANNEL_LAYOUTS
 
 ################ Equalizer APO constants
 #
