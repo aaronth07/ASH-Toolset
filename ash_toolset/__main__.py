@@ -1605,7 +1605,7 @@ def main():
                                                         
                                                         
                                     with dpg.tab(label="Export Configuration", parent="inner_tab_bar",tag='hcc_tab'):
-                                        dpg.add_text("Configure Channels for HeSuVi & 16-Channel Exports")
+                                        dpg.add_text("Configure Channels for HeSuVi & Multichannel Exports")
                                         dpg.bind_item_font(dpg.last_item(), font_b_def)
                                         dpg.add_button(label="Reset to Default",  callback=cb.reset_channel_config)
                                         with dpg.table(header_row=True, policy=dpg.mvTable_SizingFixedFit, resizable=False,
@@ -1731,7 +1731,7 @@ def main():
                                                                                     dpg.add_text(CN.TOOLTIP_AZIMUTH)
                                                                                     
                                         dpg.add_separator()
-                                        dpg.add_text("Channel Order for 16-Channel Exports")
+                                        dpg.add_text("Channel Layout for Multichannel Exports")
                                         dpg.bind_item_font(dpg.last_item(), font_b_def)
                                         with dpg.group():
                                             dpg.add_listbox(label="", width=400, items=CN.PRESET_16CH_LABELS, num_items=7, default_value=loaded_values["mapping_16ch_wav"], tag="mapping_16ch_wav")        

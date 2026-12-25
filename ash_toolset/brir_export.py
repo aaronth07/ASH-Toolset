@@ -242,7 +242,7 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
   
    
         #
-        ## write set of HESUVI WAVs or True stereo WAVs or 16 Channel WAVs
+        ## write set of HESUVI WAVs or True stereo WAVs or Multichannel WAVs
         #
         
         if use_stored_brirs == False:
@@ -279,7 +279,7 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
                brir_out_48_he  = np.zeros((CN.NUM_OUT_CHANNELS_HE, out_wav_samples_48))  # keep shape for later use, but don't fill now
                brir_out_44_ts  = np.zeros((CN.NUM_OUT_CHANNELS_TS, out_wav_samples_44))
   
-               # --- Dynamic 16-channel mapping ---
+               # --- Dynamic multichannel mapping ---
                multichan_mapping=brir_meta_dict.get("multichan_mapping", CN.PRESET_16CH_LABELS[0])
                # Remove everything after the first space (i.e. drop " - description")
                multichan_mapping_clean = multichan_mapping.split(" ", 1)[0].strip()
@@ -299,7 +299,7 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
                    lfe_idx = mapping_order.index("LFE")
                    lfe_channels = (lfe_idx * 2, lfe_idx * 2 + 1)
        
-               # Assign 16-channel indices dynamically for sources present
+               # Assign multichannel indices dynamically for sources present
                for src in SOURCES_DICT:
                    if src["name"] in mapping_order:
                        idx = mapping_order.index(src["name"])
@@ -360,7 +360,7 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
                        brir_out_44_ts[ts_left, :] = data_pad[:, 0]
                        brir_out_44_ts[ts_right, :] = data_pad[:, 1]
        
-                   # Assign to 16-channel array dynamically
+                   # Assign to multichannel array dynamically
                    if "ch16" in src:
                        ch16_left, ch16_right = src["ch16"]
                        brir_out_16ch[ch16_left, :] = data_pad[:, 0]
@@ -464,7 +464,7 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
             
             if multichan_export:
                 #
-                # 16-channel BRIR
+                # Multichannel BRIR
                 #
                 output_wav_16ch = brir_out_16ch.transpose()  # shape (samples, channels)
                 out_file_name = f'BRIR_{num_channels}ch_{brir_name}.wav'
@@ -481,9 +481,9 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
                 if samp_freq != CN.SAMP_FREQ:
                     output_wav_16ch = hf.resample_signal(output_wav_16ch, new_rate=samp_freq,mode=resample_mode)
             
-                # Write 16-channel WAV
+                # Write multichannel WAV
                 hf.write2wav(file_name=out_file_path, data=output_wav_16ch, bit_depth=bit_depth, samplerate=samp_freq)
-                hf.log_with_timestamp('BRIR WAV 16-channel saved to: ' + str(out_file_dir_wav), gui_logger)
+                hf.log_with_timestamp('BRIR WAV multichannel saved to: ' + str(out_file_dir_wav), gui_logger)
             
                 # --- Write channel mapping to text file ---
                 mapping_file_name = f'BRIR_{num_channels}ch_channel_mapping.txt'
@@ -503,7 +503,7 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
                 with open(mapping_file_path, "w") as f:
                     f.write("\n".join(mapping_lines))
             
-                hf.log_with_timestamp('16-channel mapping saved to: ' + str(mapping_file_path), gui_logger)
+                hf.log_with_timestamp('Multichannel mapping saved to: ' + str(mapping_file_path), gui_logger)
     
   
             
