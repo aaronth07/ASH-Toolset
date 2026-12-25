@@ -1277,9 +1277,9 @@ def main():
                                                 with dpg.tooltip("fde_hesuvi_brir_toggle", tag='fde_hesuvi_brir_tooltip', show=generic_brir_exp_show):
                                                     dpg.add_text("BRIRs in HeSuVi compatible WAV format. 14 channels, 44.1kHz and 48kHz")
                                                     
-                                                dpg.add_checkbox(label="16-Channel WAV BRIRs", default_value = loaded_values["fde_multi_chan_brir_toggle"],  tag='fde_multi_chan_brir_toggle', callback=cb.update_brir_param, show=generic_brir_exp_show)
+                                                dpg.add_checkbox(label="Multichannel WAV BRIRs", default_value = loaded_values["fde_multi_chan_brir_toggle"],  tag='fde_multi_chan_brir_toggle', callback=cb.update_brir_param, show=generic_brir_exp_show)
                                                 with dpg.tooltip("fde_multi_chan_brir_toggle", tag='fde_multi_chan_brir_tooltip', show=generic_brir_exp_show):
-                                                    dpg.add_text("BRIRs in FFMPEG compatible WAV format. 16 channels")
+                                                    dpg.add_text("BRIRs in FFMPEG compatible WAV format. 16 channels, or 64 channels for 32 speakers")
                                                
                                             dpg.add_separator()
                                             with dpg.group(horizontal=True):
@@ -1734,7 +1734,7 @@ def main():
                                         dpg.add_text("Channel Order for 16-Channel Exports")
                                         dpg.bind_item_font(dpg.last_item(), font_b_def)
                                         with dpg.group():
-                                            dpg.add_listbox(label="", width=400, items=CN.PRESET_16CH_LABELS, num_items=6, default_value=loaded_values["mapping_16ch_wav"], tag="mapping_16ch_wav")        
+                                            dpg.add_listbox(label="", width=400, items=CN.PRESET_16CH_LABELS, num_items=7, default_value=loaded_values["mapping_16ch_wav"], tag="mapping_16ch_wav")        
                                             
                                             
                                     with dpg.tab(label="Presets", parent="inner_tab_bar",tag='preset_tab'):

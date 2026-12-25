@@ -275,7 +275,6 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
                 ]
        
                # Initialize arrays (44.1 kHz buffers only; 48k will be produced at final write-time)
-               brir_out_16ch   = np.zeros((CN.NUM_OUT_CHANNELS_MC, out_wav_samples_44))
                brir_out_44_he  = np.zeros((CN.NUM_OUT_CHANNELS_HE, out_wav_samples_44))
                brir_out_48_he  = np.zeros((CN.NUM_OUT_CHANNELS_HE, out_wav_samples_48))  # keep shape for later use, but don't fill now
                brir_out_44_ts  = np.zeros((CN.NUM_OUT_CHANNELS_TS, out_wav_samples_44))
@@ -287,6 +286,11 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
                # Split into channel order
                mapping_order = multichan_mapping_clean.split("|")
                # e.g. ['FL', 'FR', 'FC', 'LFE', 'SL', 'SR', 'BL', 'BR']
+               if multichan_mapping == CN.PRESET_16CH_LABELS[-1]:
+                   mapping_order = list(CN.SPEAKERS_32)
+                   SOURCES_DICT += [{"name": name, "direction": CN.SPEAKERS_32[name]} for name in mapping_order]
+               num_channels = len(mapping_order) * 2
+               brir_out_16ch = np.zeros((num_channels, out_wav_samples_44))
        
                # Identify LFE channels safely
                lfe_channels = None
@@ -304,7 +308,9 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
                for src in SOURCES_DICT:
        
                    # Elevation and azimuth from GUI dict or defaults
-                   if brir_meta_dict:
+                   if "direction" in src:
+                       selected_elev, dezired_az = src["direction"]
+                   elif brir_meta_dict:
                        selected_elev = int(brir_meta_dict.get(src["dict_keys"][0], 0))
                        selected_az   = int(brir_meta_dict.get(src["dict_keys"][1], 0))
                        dezired_az = 0 - selected_az if selected_az <= 0 else 360 - selected_az
@@ -342,9 +348,10 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
                    # mirroring the behavior of the other export branches.
        
                    # Assign to HESUVI channels (44.1k buffer)
-                   ch_left, ch_right = src["he_channels"]
-                   brir_out_44_he[ch_left, :] = data_pad[:, 0]
-                   brir_out_44_he[ch_right, :] = data_pad[:, 1]
+                   if "he_channels" in src:
+                       ch_left, ch_right = src["he_channels"]
+                       brir_out_44_he[ch_left, :] = data_pad[:, 0]
+                       brir_out_44_he[ch_right, :] = data_pad[:, 1]
        
                    # Assign to True Stereo if defined
                    if "ts_channels" in src:
@@ -459,7 +466,7 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
                 # 16-channel BRIR
                 #
                 output_wav_16ch = brir_out_16ch.transpose()  # shape (samples, channels)
-                out_file_name = 'BRIR_16ch_' + brir_name + '.wav'
+                out_file_name = f'BRIR_{num_channels}ch_{brir_name}.wav'
                 out_file_path = pjoin(out_file_dir_wav, out_file_name)
                 
                 if not hf.check_write_permissions(out_file_dir_wav, gui_logger):
@@ -478,7 +485,7 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
                 hf.log_with_timestamp('BRIR WAV 16-channel saved to: ' + str(out_file_dir_wav), gui_logger)
             
                 # --- Write channel mapping to text file ---
-                mapping_file_name = 'BRIR_16ch_channel_mapping.txt'
+                mapping_file_name = f'BRIR_{num_channels}ch_channel_mapping.txt'
                 mapping_file_path = pjoin(out_file_dir_wav, mapping_file_name)
             
                 mapping_lines = []

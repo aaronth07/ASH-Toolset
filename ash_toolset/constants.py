@@ -1005,7 +1005,6 @@ refresh_elf()
 NUM_SOURCE_AZIM_HE = 7
 NUM_OUT_CHANNELS_HE = NUM_SOURCE_AZIM_HE*2
 NUM_OUT_CHANNELS_TS = 4
-NUM_OUT_CHANNELS_MC = 16
 PRESET_16CH_LABELS = [
     # Standard home 7.1 front-back layout (PipeWire / ALSA default)
     "FL|FR|FC|LFE|SL|SR|BL|BR - Standard 7.1 (PipeWire compatible)",
@@ -1023,8 +1022,13 @@ PRESET_16CH_LABELS = [
     "FL|FR|FC|SL|SR|LFE|BL|BR - Center-First with Late LFE",
 
     # Non-standard / engine-oriented layout
-    "FL|FR|BL|BR|FC|LFE|SL|SR - 7.1 (Back-before-Center)"
+    "FL|FR|BL|BR|FC|LFE|SL|SR - 7.1 (Back-before-Center)",
+
+    "32 speakers (12 horizontal, 12 upper, 8 lower)"
 ]
+# 32-speaker layout: elevation 0 (M), 30 (U) and -30 (B), azimuth counterclockwise from the front
+SPEAKERS_32 = {f"{ring}{azim:03d}": (elev, azim)
+               for ring, elev, step in (("M", 0, 30), ("U", 30, 30), ("B", -30, 45)) for azim in range(0, 360, step)}
 
 ################ Equalizer APO constants
 #
