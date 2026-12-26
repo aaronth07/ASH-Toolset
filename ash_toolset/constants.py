@@ -1005,7 +1005,6 @@ refresh_elf()
 NUM_SOURCE_AZIM_HE = 7
 NUM_OUT_CHANNELS_HE = NUM_SOURCE_AZIM_HE*2
 NUM_OUT_CHANNELS_TS = 4
-NUM_OUT_CHANNELS_MC = 16
 PRESET_16CH_LABELS = [
     # Standard home 7.1 front-back layout (PipeWire / ALSA default)
     "FL|FR|FC|LFE|SL|SR|BL|BR - Standard 7.1 (PipeWire compatible)",
@@ -1025,11 +1024,41 @@ PRESET_16CH_LABELS = [
     # Non-standard / engine-oriented layout
     "FL|FR|BL|BR|FC|LFE|SL|SR - 7.1 (Back-before-Center)"
 ]
+# Fixed directions (elevation, azimuth counterclockwise from the front) for speakers beyond 7.1.
+# Rings: M (0 degrees), U (30) and B (-30), named by azimuth. All are available at every spatial resolution.
+SPEAKER_DIRECTIONS = {
+    "WL": (0, 60), "WR": (0, 300),
+    "TFL": (30, 45), "TFR": (30, 315), "TSL": (30, 90), "TSR": (30, 270), "TBL": (30, 135), "TBR": (30, 225),
+    **{f"{ring}{azim:03d}": (elev, azim) for ring, elev in (("M", 0), ("U", 30), ("B", -30)) for azim in range(0, 360, 15)}
+}
+MULTICHANNEL_LAYOUTS = {
+    "5.1.2 (8 speakers)": "FL|FR|FC|LFE|SL|SR|TSL|TSR".split("|"),
+    "5.1.4 (10 speakers)": "FL|FR|FC|LFE|SL|SR|TFL|TFR|TBL|TBR".split("|"),
+    "7.1.2 (10 speakers)": "FL|FR|FC|LFE|SL|SR|BL|BR|TSL|TSR".split("|"),
+    "7.1.4 (12 speakers)": "FL|FR|FC|LFE|SL|SR|BL|BR|TFL|TFR|TBL|TBR".split("|"),
+    "7.1.6 (14 speakers)": "FL|FR|FC|LFE|SL|SR|BL|BR|TFL|TFR|TSL|TSR|TBL|TBR".split("|"),
+    "9.1.4 (14 speakers)": "FL|FR|FC|LFE|SL|SR|BL|BR|WL|WR|TFL|TFR|TBL|TBR".split("|"),
+    "9.1.6 (16 speakers)": "FL|FR|FC|LFE|SL|SR|BL|BR|WL|WR|TFL|TFR|TSL|TSR|TBL|TBR".split("|"),
+    "24 speakers (8 horizontal, 8 upper, 8 lower)":
+        [f"{ring}{azim:03d}" for ring in "MUB" for azim in range(0, 360, 45)],
+    "32 speakers (12 horizontal, 12 upper, 8 lower)":
+        [f"{ring}{azim:03d}" for ring, step in (("M", 30), ("U", 30), ("B", 45)) for azim in range(0, 360, step)],
+}
+PRESET_16CH_LABELS += MULTICHANNEL_LAYOUTS
+# Suffix of the GUI items and settings of each speaker. LFE shares the center controls.
+SPEAKER_KEYS = {"FL": "fl", "FR": "fr", "FC": "c", "LFE": "c", "SL": "sl", "SR": "sr", "BL": "rl", "BR": "rr"}
+# Speakers beyond 7.1 used by the layouts above, in channel order
+EXTRA_SPEAKERS = [name for name in SPEAKER_DIRECTIONS if any(name in layout for layout in MULTICHANNEL_LAYOUTS.values())]
+SPEAKER_KEYS.update({name: name.lower() for name in EXTRA_SPEAKERS})
+SPEAKER_NAMES = {
+    "WL": "Wide Left", "WR": "Wide Right", "TFL": "Top Front Left", "TFR": "Top Front Right",
+    "TSL": "Top Side Left", "TSR": "Top Side Right", "TBL": "Top Back Left", "TBR": "Top Back Right"
+}
 
 ################ Equalizer APO constants
 #
 #
-AUDIO_CHANNELS = ['2.0 Stereo','2.0 Stereo Upmix to 7.1','5.1 Surround','7.1 Surround','7.1 Downmix to Stereo']
+AUDIO_CHANNELS = ['2.0 Stereo','2.0 Stereo Upmix to 7.1','5.1 Surround','7.1 Surround','7.1 Downmix to Stereo'] + list(MULTICHANNEL_LAYOUTS)
 UPMIXING_METHODS = ['A: Channel Duplication','B: Duplication + Separation']#['Method A','Method B']
 AUTO_GAIN_METHODS = ['Disabled','Prevent All Clipping','Prevent Low-Frequency Clipping','Prevent Mid-Frequency Clipping'] #['Disabled','Prevent Clipping','Align Low Frequencies','Align Mid Frequencies']
 EAPO_MUTE_GAIN=-80.0#custom gain level used to mute but not disable processing
@@ -1554,6 +1583,12 @@ DEFAULTS = {
     "e_apo_elev_angle_sr": 0,
     "e_apo_elev_angle_rl": 0,
     "e_apo_elev_angle_rr": 0,
+    # speakers beyond 7.1
+    **{f"e_apo_mute_{SPEAKER_KEYS[name]}": False for name in EXTRA_SPEAKERS},
+    **{f"e_apo_gain_{SPEAKER_KEYS[name]}": 0.0 for name in EXTRA_SPEAKERS},
+    **{f"e_apo_elev_angle_{SPEAKER_KEYS[name]}": SPEAKER_DIRECTIONS[name][0] for name in EXTRA_SPEAKERS},
+    **{f"e_apo_az_angle_{SPEAKER_KEYS[name]}": -az if az < 180 else 360 - az
+       for name in EXTRA_SPEAKERS for az in [SPEAKER_DIRECTIONS[name][1]]},
     # === export Per-Channel Angles ===
     "fde_elev_angle_fl": 0,
     "fde_elev_angle_fr": 0,

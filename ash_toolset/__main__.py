@@ -1277,9 +1277,9 @@ def main():
                                                 with dpg.tooltip("fde_hesuvi_brir_toggle", tag='fde_hesuvi_brir_tooltip', show=generic_brir_exp_show):
                                                     dpg.add_text("BRIRs in HeSuVi compatible WAV format. 14 channels, 44.1kHz and 48kHz")
                                                     
-                                                dpg.add_checkbox(label="16-Channel WAV BRIRs", default_value = loaded_values["fde_multi_chan_brir_toggle"],  tag='fde_multi_chan_brir_toggle', callback=cb.update_brir_param, show=generic_brir_exp_show)
+                                                dpg.add_checkbox(label="Multichannel WAV BRIRs", default_value = loaded_values["fde_multi_chan_brir_toggle"],  tag='fde_multi_chan_brir_toggle', callback=cb.update_brir_param, show=generic_brir_exp_show)
                                                 with dpg.tooltip("fde_multi_chan_brir_toggle", tag='fde_multi_chan_brir_tooltip', show=generic_brir_exp_show):
-                                                    dpg.add_text("BRIRs in FFMPEG compatible WAV format. 16 channels")
+                                                    dpg.add_text("BRIRs in FFMPEG compatible WAV format. 2 channels per speaker, 8 to 32 speakers")
                                                
                                             dpg.add_separator()
                                             with dpg.group(horizontal=True):
@@ -1363,6 +1363,11 @@ def main():
                                                         with dpg.table_row():
                                                             dpg.add_text('7.1 Surround')
                                                             dpg.add_text(tag='e_apo_gain_peak_7_1')
+
+                                                        # Row 4: selected multichannel layout
+                                                        with dpg.table_row(tag='e_apo_row_peak_mc', show=False):
+                                                            dpg.add_text(tag='e_apo_gain_peak_mc_label')
+                                                            dpg.add_text(tag='e_apo_gain_peak_mc')
                                                 
                                                     dpg.add_text('   ')  # spacing
                                                 
@@ -1431,7 +1436,7 @@ def main():
                                                             dpg.add_table_column(label="Azimuth (°)")
     
                                                             for i in range(7):
-                                                                with dpg.table_row():
+                                                                with dpg.table_row(tag='e_apo_row_'+['fl','fr','c','sl','sr','rl','rr'][i]):
                                                                     for j in range(5):
                                                                         if j == 0:#channel
                                                                             if i == 0:
@@ -1551,6 +1556,19 @@ def main():
                                                                             elif i == 6:
                                                                                 dpg.add_combo(CN.AZ_ANGLES_RR_WAV, width=70, label="",  tag='e_apo_az_angle_rr',default_value=loaded_values["e_apo_az_angle_rr"], callback=cb.e_apo_activate_direction_gui)
                                        
+                                                            for name in CN.EXTRA_SPEAKERS:#speakers beyond 7.1, shown by layout
+                                                                key = CN.SPEAKER_KEYS[name]
+                                                                with dpg.table_row(tag=f'e_apo_row_{key}', show=False):
+                                                                    dpg.add_text(name, tag=f'e_apo_chan_label_{key}')
+                                                                    dpg.bind_item_font(dpg.last_item(), font_b_def)
+                                                                    with dpg.tooltip(f'e_apo_chan_label_{key}'):
+                                                                        dpg.add_text(CN.SPEAKER_NAMES.get(name, "M: ear level, U: upper, B: lower. Followed by the default azimuth, counterclockwise from the front"))
+                                                                    dpg.add_selectable(label=" M ", width=30, tag=f'e_apo_mute_{key}', default_value=loaded_values[f"e_apo_mute_{key}"], callback=cb.e_apo_config_acquire_gui)
+                                                                    dpg.bind_item_theme(dpg.last_item(), "__theme_c")
+                                                                    dpg.add_input_float(label=" ", format="%.1f", width=90, min_value=-100, max_value=20, tag=f'e_apo_gain_{key}', min_clamped=True, max_clamped=True, default_value=loaded_values[f"e_apo_gain_{key}"], callback=cb.e_apo_config_acquire_gui)
+                                                                    dpg.add_combo(elevation_list_sel, width=70, label="", tag=f'e_apo_elev_angle_{key}', default_value=loaded_values[f"e_apo_elev_angle_{key}"], callback=cb.e_apo_activate_direction_gui)
+                                                                    dpg.add_combo(CN.AZ_ANGLES_ALL_WAV_SORTED, width=70, label="", tag=f'e_apo_az_angle_{key}', default_value=loaded_values[f"e_apo_az_angle_{key}"], callback=cb.e_apo_activate_direction_gui)
+                                                    dpg.add_drawlist(width=250, height=260, tag="channel_drawing_mc", show=False)
                                                     with dpg.drawlist(width=250, height=200, tag="channel_drawing"):
                                                         with dpg.draw_layer():
     
@@ -1605,7 +1623,7 @@ def main():
                                                         
                                                         
                                     with dpg.tab(label="Export Configuration", parent="inner_tab_bar",tag='hcc_tab'):
-                                        dpg.add_text("Configure Channels for HeSuVi & 16-Channel Exports")
+                                        dpg.add_text("Configure Channels for HeSuVi & Multichannel Exports")
                                         dpg.bind_item_font(dpg.last_item(), font_b_def)
                                         dpg.add_button(label="Reset to Default",  callback=cb.reset_channel_config)
                                         with dpg.table(header_row=True, policy=dpg.mvTable_SizingFixedFit, resizable=False,
@@ -1731,10 +1749,10 @@ def main():
                                                                                     dpg.add_text(CN.TOOLTIP_AZIMUTH)
                                                                                     
                                         dpg.add_separator()
-                                        dpg.add_text("Channel Order for 16-Channel Exports")
+                                        dpg.add_text("Channel Layout for Multichannel Exports")
                                         dpg.bind_item_font(dpg.last_item(), font_b_def)
                                         with dpg.group():
-                                            dpg.add_listbox(label="", width=400, items=CN.PRESET_16CH_LABELS, num_items=6, default_value=loaded_values["mapping_16ch_wav"], tag="mapping_16ch_wav")        
+                                            dpg.add_listbox(label="", width=400, items=CN.PRESET_16CH_LABELS, num_items=7, default_value=loaded_values["mapping_16ch_wav"], tag="mapping_16ch_wav")        
                                             
                                             
                                     with dpg.tab(label="Presets", parent="inner_tab_bar",tag='preset_tab'):

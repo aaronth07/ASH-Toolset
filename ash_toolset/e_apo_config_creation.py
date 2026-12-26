@@ -29,6 +29,50 @@ log_info=1
 
 
  
+def get_multichannel_speakers(brir_meta_dict, layout):
+    """
+    Function returns the speakers of a multichannel layout with their input channels, gain and BRIR file
+    :param brir_meta_dict: dict, dictionary containing brir related metadata
+    :param layout: string, key of CN.MULTICHANNEL_LAYOUTS
+    :return: list of dicts, one per speaker. LFE is an additional input of the center speaker
+    """
+    names = list(CN.MULTICHANNEL_LAYOUTS[layout])
+    if "BL" in names:#Windows places back channels before side channels
+        idx = names.index("SL")
+        names[idx:idx + 4] = ["BL", "BR", "SL", "SR"]
+    speakers = {}
+    for channel, name in enumerate(names, start=1):
+        key = CN.SPEAKER_KEYS[name]
+        speaker = speakers.setdefault(key, {
+            "key": key, "inputs": [],
+            "gain": -100 if brir_meta_dict.get(f"mute_{key}") else brir_meta_dict.get(f"gain_{key}"),
+            "file": f"BRIR_E{brir_meta_dict.get(f'elev_{key}')}_A{brir_meta_dict.get(f'azim_{key}')}.wav"})
+        speaker["inputs"].append(channel)
+    return list(speakers.values())
+
+
+def write_multichannel_config(f, brir_meta_dict, layout, conv_brir_rel_dir=None, conv_hpcf_command=None):
+    """
+    Function writes the channel gains and convolution commands of a multichannel layout to an open configuration file.
+    Channels are addressed by number as positions above 7.1 have no names in Equalizer APO
+    """
+    speakers = get_multichannel_speakers(brir_meta_dict, layout)
+    for speaker in speakers:
+        f.write(f"Channel: {' '.join(map(str, speaker['inputs']))}\nPreamp: {speaker['gain']} dB\n")
+    f.write('\n')
+    if conv_brir_rel_dir:
+        ears = [(f"CH{speaker['inputs'][0]}_L_EAR", f"CH{speaker['inputs'][0]}_R_EAR") for speaker in speakers]
+        inputs = ['+'.join(map(str, speaker['inputs'])) for speaker in speakers]
+        f.write('Copy: ' + ' '.join(f'{ear}={source}' for pair, source in zip(ears, inputs) for ear in pair) + '\n')
+        for speaker, pair in zip(speakers, ears):
+            f.write(f"Channel: {' '.join(pair)}\n{conv_brir_rel_dir}{speaker['file']}\n")
+        outputs = [f"{side + 1}=0*{side + 1}+" + '+'.join(pair[side] for pair in ears) for side in range(2)]
+        silent = [f'{channel}=0*{channel}' for channel in range(3, len(CN.MULTICHANNEL_LAYOUTS[layout]) + 1)]
+        f.write('Copy: ' + ' '.join(outputs + silent) + '\n\n')
+    if conv_hpcf_command:
+        f.write(f'Channel: 1 2\n{conv_hpcf_command}\n\n')
+
+
 def write_ash_e_apo_config(primary_path, hpcf_dict, brir_meta_dict, audio_channels,  spatial_res=1, upmix_method=CN.UPMIXING_METHODS[0], side_delay=0, rear_delay=0, gui_logger=None):
     """
     Function creates equalizer APO configuration file to perform relevant convolution commands. This file needs to be loaded into config.txt
@@ -199,6 +243,13 @@ def write_ash_e_apo_config(primary_path, hpcf_dict, brir_meta_dict, audio_channe
             f.write('Preamp: '+ str(preamp) +' dB')#also adjust gain
             f.write('\n')
             f.write('\n')
+            
+            #layouts beyond 7.1
+            if audio_channels in CN.MULTICHANNEL_LAYOUTS:
+                write_multichannel_config(f, brir_meta_dict, audio_channels,
+                                          conv_brir_rel_dir=conv_brir_rel_dir if enable_brir_conv == True else None,
+                                          conv_hpcf_command=conv_hpcf_command if enable_hpcf_conv == True else None)
+                return preamp
             
             #upmixing if applicable
             if audio_channels == '2.0 Stereo Upmix to 7.1':
@@ -610,7 +661,7 @@ def est_peak_gain_from_dir(
         brir_meta_dict (dict): BRIR metadata dict.
         gain_config (float): Overall gain to add.
         calc_mode (int): 0=max, 1=mean
-        channel_config (str): '2.0 Stereo', '5.1 Surround', '7.1 Surround'
+        channel_config (str): '2.0 Stereo', '5.1 Surround', '7.1 Surround' or a key of CN.MULTICHANNEL_LAYOUTS
         freq_mode (str): 'default', 'Align Low Frequencies', 'Align Mid Frequencies'
 
     Returns:
@@ -666,6 +717,11 @@ def est_peak_gain_from_dir(
             'rl': brir_fname('BRIR', brir_meta_dict.get('elev_rl'), brir_meta_dict.get('azim_rl')),
             'rr': brir_fname('BRIR', brir_meta_dict.get('elev_rr'), brir_meta_dict.get('azim_rr'))
         }
+
+        if channel_config in CN.MULTICHANNEL_LAYOUTS:
+            speakers = get_multichannel_speakers(brir_meta_dict, channel_config)
+            gains_mag = {speaker["key"]: hf.db2mag(speaker["gain"]) for speaker in speakers}
+            brir_files = {speaker["key"]: speaker["file"] for speaker in speakers}
 
         # --- HpCF convolution ---
         if hpcf_dict.get('enable_conv', False):
@@ -771,6 +827,9 @@ def dataset_all_brirs_found(primary_path, brir_set, brir_meta_dict, channel_conf
         elif channel_config in ("7.1 Surround", "2.0 Stereo Upmix to 7.1"):
             expected_brirs = 7
             required_files = [wav_fl, wav_fr, wav_c, wav_sl, wav_sr, wav_rl, wav_rr]
+        elif channel_config in CN.MULTICHANNEL_LAYOUTS:
+            required_files = [speaker["file"] for speaker in get_multichannel_speakers(brir_meta_dict, channel_config)]
+            expected_brirs = len(required_files)
         else:
             expected_brirs = 2
             required_files = [wav_fl, wav_fr]

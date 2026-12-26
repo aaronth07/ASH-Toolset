@@ -277,6 +277,7 @@ def load_settings(defaults=None, preset_name=None, version=None,
                 fde_reset_brir_progress()
                 fde_reset_hpcf_progress()
                 e_apo_update_elev_list()
+                e_apo_show_multichannel(dpg.get_value("e_apo_audio_channels"))
                 fde_update_spatial_resolution_controls()
                 #sort acoustic spaces
                 update_ac_space_display()
@@ -3179,6 +3180,18 @@ def get_brir_dict():
          int(azim_rr_selected),
      ]
     
+    #speakers beyond 7.1
+    extra_speakers = {}
+    layout = CN.MULTICHANNEL_LAYOUTS.get(dpg.get_value('e_apo_audio_channels'), [])
+    for name in CN.EXTRA_SPEAKERS:
+        key = CN.SPEAKER_KEYS[name]
+        elev, azim = int(dpg.get_value(f'e_apo_elev_angle_{key}')), int(dpg.get_value(f'e_apo_az_angle_{key}'))
+        extra_speakers.update({f'mute_{key}': dpg.get_value(f'e_apo_mute_{key}'), f'gain_{key}': dpg.get_value(f'e_apo_gain_{key}'),
+                               f'elev_{key}': elev, f'azim_{key}': azim})
+        if name in layout:
+            elev_list.append(elev)
+            azim_list.append(azim)
+    
     #QC params
     target = dpg.get_value("room_target")
     room_target_int = CN.ROOM_TARGET_INDEX_MAP.get(target, -1)  # -1 or suitable default/error handling
@@ -3253,6 +3266,7 @@ def get_brir_dict():
         'azim_fl': azim_list[0], 'azim_fr': azim_list[1], 'azim_c': azim_list[2], 
         'azim_sl': azim_list[3], 'azim_sr': azim_list[4], 'azim_rl': azim_list[5], 
         'azim_rr': azim_list[6], 
+        **extra_speakers,
     
         # Elevation and Azimuth Lists
         'elev_list': elev_list, 'azim_list': azim_list, 
@@ -3726,6 +3740,9 @@ def e_apo_config_write(estimate_gain=True, caller='apply_hpcf'):
             dpg.set_value("e_apo_gain_peak_5_1", str(est_pk_gain_5))
             est_pk_gain_7 = (e_apo_config_creation.est_peak_gain_from_dir(primary_path=base_folder_selected, gain_config=gain_conf, channel_config = '7.1 Surround', hpcf_dict=hpcf_dict, brir_meta_dict=brir_meta_dict, brir_set=brir_set_folder))
             dpg.set_value("e_apo_gain_peak_7_1", str(est_pk_gain_7))
+            if audio_channels in CN.MULTICHANNEL_LAYOUTS:
+                est_pk_gain_mc = (e_apo_config_creation.est_peak_gain_from_dir(primary_path=base_folder_selected, gain_config=gain_conf, channel_config = audio_channels, hpcf_dict=hpcf_dict, brir_meta_dict=brir_meta_dict, brir_set=brir_set_folder))
+                dpg.set_value("e_apo_gain_peak_mc", str(est_pk_gain_mc))
             
             #clipping prevention
             one_chan_mute=False
@@ -3756,6 +3773,9 @@ def e_apo_config_write(estimate_gain=True, caller='apply_hpcf'):
                 dpg.set_value("e_apo_gain_peak_5_1", str(est_pk_gain_5))
                 est_pk_gain_7 = (e_apo_config_creation.est_peak_gain_from_dir(primary_path=base_folder_selected, gain_config=gain_conf, channel_config = '7.1 Surround', hpcf_dict=hpcf_dict, brir_meta_dict=brir_meta_dict, brir_set=brir_set_folder))
                 dpg.set_value("e_apo_gain_peak_7_1", str(est_pk_gain_7))
+                if audio_channels in CN.MULTICHANNEL_LAYOUTS:
+                    est_pk_gain_mc = (e_apo_config_creation.est_peak_gain_from_dir(primary_path=base_folder_selected, gain_config=gain_conf, channel_config = audio_channels, hpcf_dict=hpcf_dict, brir_meta_dict=brir_meta_dict, brir_set=brir_set_folder))
+                    dpg.set_value("e_apo_gain_peak_mc", str(est_pk_gain_mc))
             else:
                 e_apo_config_creation.include_ash_e_apo_config(primary_path=base_folder_selected, enabled=load_config)
         else:
@@ -3805,7 +3825,7 @@ def e_apo_update_elev_list():
         "e_apo_elev_angle_sr",
         "e_apo_elev_angle_rl",
         "e_apo_elev_angle_rr",
-    ]
+    ] + [f"e_apo_elev_angle_{CN.SPEAKER_KEYS[name]}" for name in CN.EXTRA_SPEAKERS]
 
     # --- Update combos and validate current values ---
     for item in elev_items:
@@ -3860,6 +3880,10 @@ def e_apo_update_direction(aquire_config=False, brir_dict_new={}):
             dpg.set_value("e_apo_az_angle_sr", azim_sr)
             dpg.set_value("e_apo_az_angle_rl", azim_rl)
             dpg.set_value("e_apo_az_angle_rr", azim_rr)
+            for key in (CN.SPEAKER_KEYS[name] for name in CN.EXTRA_SPEAKERS):
+                if f'elev_{key}' in brir_dict_new:
+                    dpg.set_value(f"e_apo_elev_angle_{key}", brir_dict_new[f'elev_{key}'])
+                    dpg.set_value(f"e_apo_az_angle_{key}", brir_dict_new[f'azim_{key}'])
         else:
             #else grab azimuths from gui elements and proceed. No update required to gui values
             brir_dict_new=get_brir_dict()
@@ -3895,6 +3919,8 @@ def e_apo_update_direction(aquire_config=False, brir_dict_new={}):
         azimuth=int(azim_rr)
         dpg.apply_transform("rr_drawing", dpg.create_rotation_matrix(math.pi*(90.0+(azimuth*-1))/180.0 , [0, 0, -1])*dpg.create_translation_matrix([CN.RADIUS, 0]))
         dpg.apply_transform("rr_drawing_inner", dpg.create_rotation_matrix(math.pi*(90.0+180-(azimuth*-1))/180.0 , [0, 0, -1]))
+            
+        e_apo_draw_multichannel()
             
         #finally rewrite config file
         if aquire_config == True or aquire_config is None:#custom parameter will be none if called by gui
@@ -3959,6 +3985,9 @@ def e_apo_activate_direction(aquire_config=False, force_reset=False):
                 dpg.set_value("e_apo_az_angle_sr", loaded_values['e_apo_az_angle_sr'])
                 dpg.set_value("e_apo_az_angle_rl", loaded_values['e_apo_az_angle_rl'])
                 dpg.set_value("e_apo_az_angle_rr", loaded_values['e_apo_az_angle_rr'])
+                for key in (CN.SPEAKER_KEYS[name] for name in CN.EXTRA_SPEAKERS):
+                    dpg.set_value(f"e_apo_elev_angle_{key}", loaded_values[f'e_apo_elev_angle_{key}'])
+                    dpg.set_value(f"e_apo_az_angle_{key}", loaded_values[f'e_apo_az_angle_{key}'])
                 
             except:
                 pass
@@ -4019,8 +4048,60 @@ def mute_all_chans():
     dpg.set_value("e_apo_mute_sr", True)
     dpg.set_value("e_apo_mute_rl", True)
     dpg.set_value("e_apo_mute_rr", True)
+    for name in CN.EXTRA_SPEAKERS:
+        dpg.set_value(f"e_apo_mute_{CN.SPEAKER_KEYS[name]}", True)
 
   
+def e_apo_draw_multichannel():
+    """ 
+    GUI function to draw the speaker map of the selected multichannel layout, labelled with input channel numbers
+    """
+    dpg.delete_item("channel_drawing_mc", children_only=True)
+    layout = dpg.get_value('e_apo_audio_channels')
+    if layout not in CN.MULTICHANNEL_LAYOUTS:
+        return
+    center = 120
+    speakers = e_apo_config_creation.get_multichannel_speakers({}, layout)
+    dpg.draw_circle([center, center], 72, color=[163, 177, 184], parent="channel_drawing_mc")
+    dpg.draw_image('listener_image', [center - 14, center - 14], [center + 14, center + 14], parent="channel_drawing_mc")
+    for speaker in speakers:
+        elev = int(dpg.get_value(f"e_apo_elev_angle_{speaker['key']}"))
+        azim = math.radians(int(dpg.get_value(f"e_apo_az_angle_{speaker['key']}")))
+        radius = min(max(72 - elev, 24), 108)#upper speakers inside the circle, lower speakers outside
+        x, y = center + radius * math.sin(azim), center - radius * math.cos(azim)
+        color = [163, 177, 184] if elev == 0 else [120, 180, 230] if elev > 0 else [225, 175, 110]
+        label = str(speaker['inputs'][0])
+        with dpg.draw_node(parent="channel_drawing_mc"):
+            dpg.draw_circle([x, y], 9, color=color, fill=color)
+            dpg.draw_text([x - 3 * len(label), y - 6], label, size=12, color=[0, 0, 0])
+    dpg.draw_text([0, 242], "Inner: upper speakers. Outer: lower speakers", size=12, color=[163, 177, 184], parent="channel_drawing_mc")
+
+
+def e_apo_show_multichannel(audio_channels):
+    """ 
+    GUI function to show the channel rows and speaker map that apply to the selected audio channels
+    """
+    is_multichannel = audio_channels in CN.MULTICHANNEL_LAYOUTS
+    speakers = e_apo_config_creation.get_multichannel_speakers({}, audio_channels) if is_multichannel else []
+    channels = {speaker["key"]: ", ".join(map(str, speaker["inputs"])) for speaker in speakers}
+    base_labels = {"fl": "L", "fr": "R", "c": "C & LFE", "sl": "SL", "sr": "SR", "rl": "RL", "rr": "RR"}
+    for key, label in base_labels.items():
+        dpg.configure_item(f"e_apo_row_{key}", show=not is_multichannel or key in channels)
+        dpg.set_value(f"e_apo_chan_label_{key}", f"{channels[key]}: {label}" if key in channels else label)
+        if is_multichannel:
+            for control in ("mute", "gain", "elev_angle", "az_angle"):
+                dpg.configure_item(f"e_apo_{control}_{key}", show=True)
+    for name in CN.EXTRA_SPEAKERS:
+        key = CN.SPEAKER_KEYS[name]
+        dpg.configure_item(f"e_apo_row_{key}", show=key in channels)
+        dpg.set_value(f"e_apo_chan_label_{key}", f"{channels.get(key, '')}: {name}")
+    dpg.configure_item("channel_drawing", show=not is_multichannel)
+    dpg.configure_item("channel_drawing_mc", show=is_multichannel)
+    dpg.configure_item("e_apo_row_peak_mc", show=is_multichannel)
+    dpg.set_value("e_apo_gain_peak_mc_label", audio_channels.split(" (")[0] if is_multichannel else "")
+    e_apo_draw_multichannel()
+
+
 def e_apo_select_channels_gui(sender=None, app_data=None):
     """ 
     GUI function to process updates in E-APO config section
@@ -4038,6 +4119,7 @@ def e_apo_select_channels(app_data=None, aquire_config=True):
             dpg.configure_item("upmixing_table", show=True)
         else:
             dpg.configure_item("upmixing_table", show=False)
+        e_apo_show_multichannel(app_data)
             
         if app_data == '2.0 Stereo':  
             dpg.configure_item("e_apo_mute_c", show=False)
@@ -4117,7 +4199,7 @@ def e_apo_select_channels(app_data=None, aquire_config=True):
             dpg.configure_item("e_apo_gain_peak_5_1", show=True)
             dpg.configure_item("e_apo_gain_peak_7_1", show=False)
         
-        elif app_data == '7.1 Surround' or app_data == '2.0 Stereo Upmix to 7.1':
+        elif app_data == '7.1 Surround' or app_data == '2.0 Stereo Upmix to 7.1' or app_data in CN.MULTICHANNEL_LAYOUTS:
             dpg.configure_item("e_apo_mute_c", show=True)
             dpg.configure_item("e_apo_mute_sl", show=True)
             dpg.configure_item("e_apo_mute_sr", show=True)
